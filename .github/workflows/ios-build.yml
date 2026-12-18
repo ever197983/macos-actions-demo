@@ -25,12 +25,14 @@ jobs:
       - name: Apply patches
         run: |
           set -euo pipefail
-          cd "$SRC_DIR"
+          cd "$GITHUB_WORKSPACE"
           shopt -s nullglob
-          for p in "$GITHUB_WORKSPACE"/patches/*.patch; do
+          for p in patches/*.patch; do
             echo "applying $p"
-            git apply --whitespace=nowarn "$p"
+            git apply --directory=CarWithin-1.2.0 --whitespace=nowarn "$p"
           done
+          echo '--- NinebotVehicleKeyStore.swift after patches ---'
+          sed -n '48,64p' CarWithin-1.2.0/App/NinebotVehicleKeyStore.swift
 
       - name: Stage MFi identity from repository secret
         env:
