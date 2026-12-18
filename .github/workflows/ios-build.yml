@@ -28,9 +28,17 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           shopt -s nullglob
           for p in patches/*.patch; do
+            case "$p" in
+              *liebian150-MotorcycleProfile.patch)
+                echo "skipping superseded $p"
+                continue
+                ;;
+            esac
             echo "applying $p"
             git apply --directory=CarWithin-1.2.0 --whitespace=nowarn "$p"
           done
+          test -f CarWithin-1.2.0/App/EasyConnBleLink.swift
+          test -f CarWithin-1.2.0/App/EasyConnBleProtocol.swift
           echo '--- NinebotVehicleKeyStore.swift after patches ---'
           sed -n '48,64p' CarWithin-1.2.0/App/NinebotVehicleKeyStore.swift
 
