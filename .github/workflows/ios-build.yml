@@ -1,0 +1,85 @@
+name: Build CarWithin iOS IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out build files
+        uses: actions/checkout@v4
+
+      - name: Fetch CarWithin v1.2.0 source
+        run: |
+          set -euo pipefail
+          curl -fL -o /tmp/carwithin-src.tgz \
+            https://github.com/xmz28/CarWithin/releases/download/v1.2.0/CarWithin-1.2.0-source.tar.gz
+          tar -xzf /tmp/carwithin-src.tgz -C "$GITHUB_WORKSPACE"
+          echo "SRC_DIR=$GITHUB_WORKSPACE/CarWithin-1.2.0" >> "$GITHUB_ENV"
+
+      - name: Apply patches
+        run: |
+          set -euo pipefail
+          cd "$SRC_DIR"
+          shopt -s nullglob
+          for p in "$GITHUB_WORKSPACE"/patches/*.patch; do
+            echo "applying $p"
+            git apply --whitespace=nowarn "$p"
+          done
+
+      - name: Stage MFi identity from repository secret
+        env:
+          MFI_IDENTITY_B64: ${{ secrets.MFI_IDENTITY_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MFI_IDENTITY_B64:-}" ]; then
+            echo "::warning::MFI_IDENTITY_B64 secret not set - built app will lack the MFi identity needed for local CarPlay"
+            exit 0
+          fi
+          mkdir -p "$SRC_DIR/App/BundledIdentity"
+          python3 - <<'PY'
+          import base64, os
+          data = base64.b64decode(os.environ["MFI_IDENTITY_B64"])
+          path = os.path.join(os.environ["SRC_DIR"], "App/BundledIdentity/identity.tar.gz")
+          open(path, "wb").write(data)
+          PY
+          tar -xzf "$SRC_DIR/App/BundledIdentity/identity.tar.gz" -C "$SRC_DIR/App/BundledIdentity"
+          rm "$SRC_DIR/App/BundledIdentity/identity.tar.gz"
+          ls -la "$SRC_DIR/App/BundledIdentity"
+
+      - name: Generate Xcode project and build
+        run: |
+          set -euo pipefail
+          cd "$SRC_DIR"
+          python3 Tools/generate_project.py
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -configuration Release -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            -derivedDataPath build/source
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP=$(find "$SRC_DIR/build/source/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' | head -1)
+          test -d "$APP"
+          rm -rf "$GITHUB_WORKSPACE/Payload"
+          mkdir -p "$GITHUB_WORKSPACE/Payload"
+          cp -R "$APP" "$GITHUB_WORKSPACE/Payload/"
+          cd "$GITHUB_WORKSPACE"
+          zip -qry CarWithin-1.2.0-liebian150-ble-unsigned.ipa Payload
+          shasum -a 256 CarWithin-1.2.0-liebian150-ble-unsigned.ipa | tee SHA256.txt
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-liebian150-ble-unsigned-ipa
+          path: |
+            CarWithin-1.2.0-liebian150-ble-unsigned.ipa
+            SHA256.txt
+          if-no-files-found: error
+          retention-days: 30
