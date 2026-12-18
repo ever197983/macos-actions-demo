@@ -1,0 +1,63 @@
+# 猎变 闪电狗150（LETBE Liebian 150）— CarWithin v1.2.0 内置车型档位补丁
+#
+# 目标文件: App/MotorcycleProfile.swift（CarWithin v1.2.0 源码，与工作区 IPA 对应）
+# 用法: 在源码根目录执行  git apply liebian150-MotorcycleProfile.patch
+#       或手工修改：新增 enum case + title + width/height + instructions 共 5 处。
+#
+# 数据来源（仪表实拍二维码解码 + 实机反馈）:
+#   二维码: _sdk?modelid=46005&sn=ttdq&action=128&ssid=HJ0000&pwd=88888888&auth=WPA2&bm=1C:A1:1E:83:1C:53
+#   实际热点 SSID = HJ5G1c53（= "HJ5G" + bm 末 4 位 1c53），密码 88888888，WPA2
+#   iOS 实机 IP 192.168.0.50/24，路由器栏为空；仪表 IP 未知（不一定是 .1）
+#   起始画布 1280x720 来自车主口述 + 照片 16:9 校验；实际输出尺寸由仪表 PXC 协商。
+#
+# 说明: 复用内置 EasyConn/PXC 引擎（transport 默认 .easyConn、.standard 变体、
+#       mDNS 自动发现 + 网关 10930 探测），不设 packageOverride。
+#       本档为实验档；出画后请用诊断日志校准 pxcVariant / packageOverride / 画布。
+#
+diff --git a/App/MotorcycleProfile.swift b/App/MotorcycleProfile.swift
+--- a/App/MotorcycleProfile.swift
++++ b/App/MotorcycleProfile.swift
+@@ -14,6 +14,7 @@
+     case cfmoto450MT, cfmoto450NK, cfmoto675NK, cfmoto800NKAdvanced
+ 
+     case wuyangNWF150, storr500, vogeDS625X
++    case liebian150
+ 
+     enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya, kove24, kove450RRH264, kove800XEY }
+     var transport: Transport {
+@@ -51,7 +52,8 @@
+             .cfmoto500SR: "春风 500SR", .vogeSR150C: "无极 SR150C",
+             .kove800XHard: "凯越 800X 硬汉", .kove800XEasyConn: "凯越 800X（23 款旅行版）", .kove800XTravel24: "凯越 800X（24 款旅行版）",
+             .kove450R: "凯越 450R（曼岛一代）", .kove450RR: "凯越 450RR（曼岛二代）",
+-            .kove450RRHighPerf: "凯越 450RR 高性能版", .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ", .ufr150vvl: "豪爵 UFR150 VVL"]
++            .kove450RRHighPerf: "凯越 450RR 高性能版", .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ", .ufr150vvl: "豪爵 UFR150 VVL",
++            .liebian150: "猎变 闪电狗150"]
+         return CWL(names[self]!)
+     }
+     var isExperimental: Bool {
+@@ -112,6 +114,7 @@
+         if self == .cfmoto800MTX { return 672 }
+         if self == .wuyangNWG150 || self == .nwt150Pro2025 { return 1024 }
+         if self == .ufr150vvl { return 800 }
++        if self == .liebian150 { return 1280 }
+         if self == .kove800XHard { return 592 }
+         if self == .shouqu5JPEG { return 800 }
+         if let shouquVideoSize { return shouquVideoSize.width }
+@@ -130,6 +133,7 @@
+         if self == .wuyangNWG150 { return 600 }
+         if self == .nwt150Pro2025 { return 608 }
+         if self == .ufr150vvl { return 384 }
++        if self == .liebian150 { return 720 }
+         if self == .kove800XHard { return 800 }
+         if self == .shouqu5JPEG { return 480 }
+         if let shouquVideoSize { return shouquVideoSize.height }
+@@ -173,6 +177,9 @@
+         }
+     }
+     var instructions: String {
++        if self == .liebian150 {
++            return CWL("停车后打开闪电狗 7 寸仪表的手机互联二维码页。iPhone 实际要加入的热点是 HJ5G1c53（WPA2，密码 88888888）；二维码里的 ssid=HJ0000 与实际 SSID 不一致，请在「设置 → Wi-Fi 预设」把 Wi-Fi 名称改为 HJ5G1c53、密码 88888888，否则本机 CarPlay 启动时会按旧 SSID 把 Wi-Fi 切走。结束猎变 App 投屏后启动 CarPlay。仪表 IP 留空先自动查找，失败时请在「输出设置」填写实际仪表 IP（常见同网段 .1，但并非所有固件都放在网关）。起始画布 1280×720，实际输出尺寸以仪表协商为准。可在「输出设置」打开「检测到仪表后自动启动」。此档为实验档，需实车验证。")
++        }
+         if self == .wuyangNWF150 { return CWL("打开智能扶手版仪表互联页面，加入仪表 Wi-Fi，结束原厂 App 投屏，再启动 CarPlay。此档使用 600×726 竖屏画布。") }
+         if self == .storr500 { return CWL("加入仪表 Wi-Fi，打开仪表投屏页面后启动 CarPlay。480×638 面板按 480×624 竖屏输出。") }
+         if self == .vogeDS625X { return CWL("退出咕咕行投屏，打开仪表的手机互联页面，连接仪表 Wi-Fi 后启动 CarPlay。支持仪表对时，输出尺寸由仪表协商。") }
