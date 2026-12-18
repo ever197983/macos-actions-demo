@@ -1,0 +1,22 @@
+diff --git a/App/ReceiverViewController.swift b/App/ReceiverViewController.swift
+--- a/App/ReceiverViewController.swift
++++ b/App/ReceiverViewController.swift
+@@ -2383,6 +2383,8 @@
+         if modeControl.selectedSegmentIndex == 1 {
+             guard let identity else { return }
+             guard let address = localCarPlayAddress else {
++                let ipv4s = ReceiverConfiguration.interfaceIPv4Addresses().map { "\($0.name)=\($0.address)" }.joined(separator: ", ")
++                log("未取得可用 Wi-Fi 地址；本机 IPv4：[\(ipv4s)]")
+                 let waitingForVehicle = beginVehicleProjection()
+                 waitForLocalNetwork(waitingForVehicle: waitingForVehicle)
+                 return
+@@ -2577,6 +2579,9 @@
+         statusLabel.text = waitingForVehicle
+             ? CWL("正在连接车辆。请在系统设置加入仪表 Wi-Fi。")
+             : CWL("正在等待 Wi-Fi 分配 IP 地址…")
++        if outputMode.motorcycleProfile?.transport == .easyConnBle {
++            statusLabel.text = CWL("正在等待 Wi-Fi 地址…（iPhone 个人热点需先有另一台设备连入，才会分配 172.20.10.1）")
++        }
+         networkStartupTask?.cancel()
+         networkStartupTask = Task { [weak self] in
+             var candidate: String?
