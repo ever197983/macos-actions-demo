@@ -1,0 +1,106 @@
+diff --git a/App/EasyConnBleLink.swift b/App/EasyConnBleLink.swift
+--- a/App/EasyConnBleLink.swift
++++ b/App/EasyConnBleLink.swift
+@@ -98,6 +98,7 @@
+ 
+     private var peripheral: CBPeripheral?
+     private var characteristic: CBCharacteristic?
++    private var servicesAwaitingCharacteristics = 0
+     private var assembler = EasyConnBleProtocol.FrameAssembler()
+     private var writeQueue: [Data] = []
+     private var writeInFlight = false
+@@ -138,6 +139,7 @@
+             self.assembler.reset()
+             self.peripheral = nil
+             self.characteristic = nil
++            self.servicesAwaitingCharacteristics = 0
+             self.log("亿连 BLE：开始连接仪表蓝牙 \(self.deviceID.uuidString)")
+             self.state("正在连接仪表蓝牙…")
+             self.queue.asyncAfter(deadline: .now() + 40) { [weak self] in
+@@ -185,9 +187,9 @@
+     }
+ 
+     func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
+-        log("亿连 BLE：GATT 已连接，发现服务")
++        log("亿连 BLE：GATT 已连接 \(p.name ?? "(无名)") \(p.identifier.uuidString)，发现全部服务")
+         state("蓝牙已连接，正在发现服务…")
+-        p.discoverServices([CBUUID(string: EasyConnBleProtocol.serviceUUIDString)])
++        p.discoverServices(nil)
+     }
+ 
+     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
+@@ -205,28 +207,40 @@
+ 
+     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
+         if let error { fail("发现仪表蓝牙服务失败：\(error.localizedDescription)"); return }
+-        guard let service = p.services?.first(where: {
+-            $0.uuid == CBUUID(string: EasyConnBleProtocol.serviceUUIDString)
+-        }) else {
+-            fail("未找到亿连配网蓝牙服务 (00006967)。")
++        let services = p.services ?? []
++        let list = services.map { $0.uuid.uuidString }.joined(separator: ",")
++        log("亿连 BLE：发现服务 \(services.count) 个 [\(list)]")
++        guard !services.isEmpty else {
++            fail("未发现任何蓝牙服务（设备可能不是仪表）。")
+             return
+         }
+-        p.discoverCharacteristics([CBUUID(string: EasyConnBleProtocol.characteristicUUIDString)], for: service)
++        // Android 的实现也是在「所有服务」里找 b362 特征，不要求服务 UUID == 00006967
++        // （00006967 只用于扫描过滤）；闪电狗150 的服务 UUID 需要实测确认。
++        servicesAwaitingCharacteristics = services.count
++        for s in services { p.discoverCharacteristics(nil, for: s) }
+     }
+ 
+     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+-        if let error { fail("发现仪表蓝牙特征失败：\(error.localizedDescription)"); return }
+-        guard let c = service.characteristics?.first(where: {
++        if let error {
++            log("亿连 BLE：发现服务 \(service.uuid.uuidString) 的特征失败：\(error.localizedDescription)")
++        }
++        let chars = service.characteristics ?? []
++        let list = chars.map { $0.uuid.uuidString }.joined(separator: ",")
++        log("亿连 BLE：服务 \(service.uuid.uuidString) 的特征 [\(list)]")
++        if characteristic == nil, let c = chars.first(where: {
+             $0.uuid == CBUUID(string: EasyConnBleProtocol.characteristicUUIDString)
+-        }) else {
+-            fail("未找到亿连配网特征值 (0000b362)。")
++        }) {
++            characteristic = c
++            if c.properties.contains(.notify) || c.properties.contains(.indicate) {
++                p.setNotifyValue(true, for: c)
++            } else {
++                fail("亿连配网特征值不支持通知。")
++            }
+             return
+         }
+-        characteristic = c
+-        if c.properties.contains(.notify) || c.properties.contains(.indicate) {
+-            p.setNotifyValue(true, for: c)
+-        } else {
+-            fail("亿连配网特征值不支持通知。")
++        if servicesAwaitingCharacteristics > 0 { servicesAwaitingCharacteristics -= 1 }
++        if servicesAwaitingCharacteristics == 0, characteristic == nil {
++            fail("未找到亿连配网特征值 (0000b362)；已发现的服务见日志。")
+         }
+     }
+ 
+@@ -380,6 +394,7 @@
+         writeQueue.removeAll()
+         writeInFlight = false
+         assembler.reset()
++        servicesAwaitingCharacteristics = 0
+         buildNetRetries = 0
+         buildNetRetryPending = false
+         apInfoSent = false
+diff --git a/App/NativeReceiver.swift b/App/NativeReceiver.swift
+--- a/App/NativeReceiver.swift
++++ b/App/NativeReceiver.swift
+@@ -335,6 +335,8 @@
+                         state(CWL("请先在输出设置里扫描并选择仪表蓝牙。"))
+                         return
+                     }
++                    let selectedName = UserDefaults.standard.string(forKey: "motorcycleBLE-\(profile.rawValue)-name") ?? "(未知)"
++                    log("亿连 BLE 已选设备：\(selectedName) \(bluetooth.uuidString)；预设 ssid=\(configuration.ssid)")
+                     let blePhoneIDKey = "easyconnBlePhoneID"
+                     let blePhoneID: String
+                     if let stored = UserDefaults.standard.string(forKey: blePhoneIDKey) {
