@@ -1,0 +1,62 @@
+diff --git a/App/MotorcycleProfile.swift b/App/MotorcycleProfile.swift
+--- a/App/MotorcycleProfile.swift
++++ b/App/MotorcycleProfile.swift
+@@ -180,7 +180,7 @@
+     }
+     var instructions: String {
+         if self == .liebian150 {
+-            return CWL("猎变 闪电狗150 7 寸（亿连 BLE）：先让 iPhone 连上一个双方都能接入的 Wi-Fi（例如安卓手机热点或路由器），并在「Wi-Fi 预设」填好该网络的名称和密码（本档会把它作为 0x52 发给仪表）。打开仪表「手机互联 / WIFI连接」页，在「输出设置 → 仪表蓝牙」点「扫描并选择仪表蓝牙」，选中 HJ1c53（或 EasyConn/CARBIT 名称的设备）后启动 CarPlay。App 会通过 BLE 完成 0x30/0x59 握手、0x50 建网；仪表收到凭据后加入同一 Wi-Fi 并在 0x53 返回 IPv4，随后走 EasyConn PXC（1280×720@30、8 Mbps）。iOS 不支持 Wi-Fi Direct 组主，所以需要借助这个已有 Wi-Fi。此档为实验档。")
++            return CWL("猎变 闪电狗150 7 寸（亿连 BLE）：先让 iPhone 处于一个「可供仪表加入」的 Wi-Fi 上——最省事的是打开 iPhone 的「个人热点」（设置 → 个人热点 → 允许其他人加入），并把「Wi-Fi 预设」改成该热点的名称（= 本机名称）和热点密码；也可以用路由器 / 安卓热点。打开仪表「手机互联 / WIFI连接」页，在「输出设置 → 仪表蓝牙」点「扫描并选择仪表蓝牙」，选中 HJ1c53 后启动 CarPlay。App 会通过 BLE 完成 0x30/0x59 握手、0x50 建网，0x52 把 Wi-Fi 预设里的名称/密码发给仪表；仪表加入后在 0x53 返回 IPv4，随后走 EasyConn PXC（1280×720@30、8 Mbps）。注意：仪表收到 0x52 后会关掉自己的热点去尝试连接；若失败就可能搜不到 HJ5G1c53，重启仪表 / 退出再进入互联页即可恢复。iOS 不能建 Wi-Fi Direct 组，所以需要一个已有热点。此档为实验档。")
+         }
+         if self == .wuyangNWF150 { return CWL("打开智能扶手版仪表互联页面，加入仪表 Wi-Fi，结束原厂 App 投屏，再启动 CarPlay。此档使用 600×726 竖屏画布。") }
+         if self == .storr500 { return CWL("加入仪表 Wi-Fi，打开仪表投屏页面后启动 CarPlay。480×638 面板按 480×624 竖屏输出。") }
+diff --git a/App/NativeReceiver.swift b/App/NativeReceiver.swift
+--- a/App/NativeReceiver.swift
++++ b/App/NativeReceiver.swift
+@@ -188,6 +188,8 @@
+         queue.async { [weak self] in
+             guard let self else { return }
+             self.stopOnQueue()
++            let ipv4s = ReceiverConfiguration.interfaceIPv4Addresses().map { "\($0.name)=\($0.address)" }.joined(separator: ", ")
++            self.log("本机 IPv4：\(ipv4s)")
+             self.usesKoveVideoLifecycle = configuration.motorcycleProfile?.transport == .kove450RRH264
+             self.videoOutput.onLog = { [weak self] in self?.log($0) }
+             self.videoOutput.onAirPlayReady = { [weak self] id in
+diff --git a/App/ReceiverConfiguration.swift b/App/ReceiverConfiguration.swift
+--- a/App/ReceiverConfiguration.swift
++++ b/App/ReceiverConfiguration.swift
+@@ -125,8 +125,33 @@
+                 min(maxHeight, max(320, Int(height / 2) * 2)))
+     }
+ 
++    /// 所有 UP 的非回环 IPv4 接口（含接口名），用于个人热点回退与日志。
++    static func interfaceIPv4Addresses() -> [(name: String, address: String)] {
++        var first: UnsafeMutablePointer<ifaddrs>?
++        guard getifaddrs(&first) == 0 else { return [] }
++        defer { freeifaddrs(first) }
++        var result: [(name: String, address: String)] = []
++        var current = first
++        while let entry = current {
++            defer { current = entry.pointee.ifa_next }
++            let name = String(cString: entry.pointee.ifa_name)
++            guard let raw = entry.pointee.ifa_addr, raw.pointee.sa_family == UInt8(AF_INET),
++                  entry.pointee.ifa_flags & UInt32(IFF_UP) != 0,
++                  entry.pointee.ifa_flags & UInt32(IFF_LOOPBACK) == 0 else { continue }
++            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
++            if getnameinfo(raw, socklen_t(raw.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
++                result.append((name, String(cString: host)))
++            }
++        }
++        return result
++    }
++
+     static func wifiIPv4Address() -> String? {
+-        localIPv4Addresses(interface: "en0").first
++        let entries = interfaceIPv4Addresses()
++        // iPhone 个人热点：Wi-Fi 接口被热点占用，热点地址一般是 172.20.10.1（接口可能是 bridge* 或 en*）。
++        if let hotspot = entries.first(where: { $0.address.hasPrefix("172.20.10.") }) { return hotspot.address }
++        if let en0 = entries.first(where: { $0.name == "en0" }) { return en0.address }
++        return entries.first(where: { $0.name.hasPrefix("en") || $0.name.hasPrefix("bridge") })?.address
+     }
+ 
+     static func localIPv4Addresses(interface: String? = nil) -> [String] {
