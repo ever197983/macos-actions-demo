@@ -1,0 +1,197 @@
+diff --git a/App/NativeReceiver.swift b/App/NativeReceiver.swift
+--- a/App/NativeReceiver.swift
++++ b/App/NativeReceiver.swift
+@@ -333,44 +333,52 @@
+                         model: "iPhone", systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
+                         width: configuration.width, height: configuration.height, rotation: 1)
+                     let run = self.generation
+-                    guard let bluetooth = configuration.motorcycleBluetoothID else {
+-                        state(CWL("请先在输出设置里扫描并选择仪表蓝牙。"))
+-                        return
+-                    }
+-                    let selectedName = UserDefaults.standard.string(forKey: "motorcycleBLE-\(profile.rawValue)-name") ?? "(未知)"
+-                    log("亿连 BLE 已选设备：\(selectedName) \(bluetooth.uuidString)；预设 ssid=\(configuration.ssid)")
+-                    let blePhoneIDKey = "easyconnBlePhoneID"
+-                    let blePhoneID: String
+-                    if let stored = UserDefaults.standard.string(forKey: blePhoneIDKey) {
+-                        blePhoneID = stored
++                    if let prewarmRoute = configuration.easyConnBleRouteIP, !prewarmRoute.isEmpty {
++                        // v5：等 Wi‑Fi 地址期间已经做过 BLE 配网，0x53 给了仪表 IP；直接走 PXC。
++                        self.log("亿连 BLE 预热：复用已取得的仪表地址 \(prewarmRoute)，开始 EasyConn PXC 会话")
++                        self.motorcyclePXC.start(localAddress: configuration.address, targetAddress: prewarmRoute,
++                            phone: phone, profile: profile.pxcProfile, onState: state, onLog: log,
++                            requestKeyframe: keyframe)
+                     } else {
+-                        let fresh = UUID().uuidString
+-                        UserDefaults.standard.set(fresh, forKey: blePhoneIDKey)
+-                        blePhoneID = fresh
+-                    }
+-                    let link = EasyConnBleLink(deviceID: bluetooth,
+-                                               phoneID: blePhoneID,
+-                                               apSSID: configuration.ssid,
+-                                               apPassword: configuration.password)
+-                    self.easyConnBle = link
+-                    link.onState = { message in state(message) }
+-                    link.onLog = { message in log(message) }
+-                    link.onRoute = { [weak self] remoteIP in
+-                        self?.queue.async { [weak self] in
+-                            guard let self, self.generation == run else { return }
+-                            self.log("亿连 BLE 已取得仪表地址 \(remoteIP)，开始 EasyConn PXC 会话")
+-                            self.motorcyclePXC.start(localAddress: configuration.address, targetAddress: remoteIP,
+-                                phone: phone, profile: profile.pxcProfile, onState: state, onLog: log,
+-                                requestKeyframe: keyframe)
+-                        }
+-                    }
+-                    link.onFailed = { [weak self] message in
+-                        DispatchQueue.main.async { [weak self] in
+-                            guard let self, self.generation == run else { return }
+-                            state(message)
+-                        }
+-                    }
+-                    link.start()
++                        guard let bluetooth = configuration.motorcycleBluetoothID else {
++                            state(CWL("请先在输出设置里扫描并选择仪表蓝牙。"))
++                            return
++                        }
++                        let selectedName = UserDefaults.standard.string(forKey: "motorcycleBLE-\(profile.rawValue)-name") ?? "(未知)"
++                        log("亿连 BLE 已选设备：\(selectedName) \(bluetooth.uuidString)；预设 ssid=\(configuration.ssid)")
++                        let blePhoneIDKey = "easyconnBlePhoneID"
++                        let blePhoneID: String
++                        if let stored = UserDefaults.standard.string(forKey: blePhoneIDKey) {
++                            blePhoneID = stored
++                        } else {
++                            let fresh = UUID().uuidString
++                            UserDefaults.standard.set(fresh, forKey: blePhoneIDKey)
++                            blePhoneID = fresh
++                        }
++                        let link = EasyConnBleLink(deviceID: bluetooth,
++                                                   phoneID: blePhoneID,
++                                                   apSSID: configuration.ssid,
++                                                   apPassword: configuration.password)
++                        self.easyConnBle = link
++                        link.onState = { message in state(message) }
++                        link.onLog = { message in log(message) }
++                        link.onRoute = { [weak self] remoteIP in
++                            self?.queue.async { [weak self] in
++                                guard let self, self.generation == run else { return }
++                                self.log("亿连 BLE 已取得仪表地址 \(remoteIP)，开始 EasyConn PXC 会话")
++                                self.motorcyclePXC.start(localAddress: configuration.address, targetAddress: remoteIP,
++                                    phone: phone, profile: profile.pxcProfile, onState: state, onLog: log,
++                                    requestKeyframe: keyframe)
++                            }
++                        }
++                        link.onFailed = { [weak self] message in
++                            DispatchQueue.main.async { [weak self] in
++                                guard let self, self.generation == run else { return }
++                                state(message)
++                            }
++                        }
++                        link.start()
++                    }
+                 } else if profile.transport == .kove450RRH264 {
+                     // Connect this push sender only when an authenticated video source exists.
+                     let token = self.koveVideoSource.currentRevision
+diff --git a/App/ReceiverConfiguration.swift b/App/ReceiverConfiguration.swift
+--- a/App/ReceiverConfiguration.swift
++++ b/App/ReceiverConfiguration.swift
+@@ -47,6 +47,8 @@
+     var eryaVideoPort: UInt16 = 11111
+     var eryaControlPort: UInt16 = 11113
+     var motorcycleBluetoothID: UUID?
++    /// v5：等待 Wi‑Fi 地址期间先做 BLE 配网、仪表 0x53 返回的 IPv4（仅 .easyConnBle 用）。
++    var easyConnBleRouteIP: String?
+     /// ZXMOTO（EYLink / EryaNet）：手机加入仪表热点（`iteAP` 或 `ZXMOTO-…`）后直连 192.168.43.1，
+     /// 镜像走 TCP 11111（BSD socket 直连，连接失败会在日志打印 errno），控制 TCP 11113。
+     /// 留空时自动取手机 IP 网段的 .1（如 192.168.21.1 / 192.168.43.1）。
+diff --git a/App/ReceiverViewController.swift b/App/ReceiverViewController.swift
+--- a/App/ReceiverViewController.swift
++++ b/App/ReceiverViewController.swift
+@@ -219,6 +219,8 @@
+     private var motorcycleLoadedAddressKey: String?
+     private var motorcycleScanner: ThinkerRideBLE?
+     private var easyConnBleScanner: EasyConnBleScanner?
++    private var easyConnBlePrewarm: EasyConnBleLink?
++    private var easyConnBleRouteIP: String?
+     private var motorcycleScanGeneration = 0
+     private var motorcycleBluetoothKey: String { "motorcycleBLE-" + (outputMode.motorcycleProfile?.rawValue ?? "") }
+     private var motorcycleAddressKey: String { "motorcycleIP-" + (outputMode.motorcycleProfile?.rawValue ?? "") }
+@@ -2385,6 +2387,9 @@
+             guard let address = localCarPlayAddress else {
+                 let ipv4s = ReceiverConfiguration.interfaceIPv4Addresses().map { "\($0.name)=\($0.address)" }.joined(separator: ", ")
+                 log("未取得可用 Wi-Fi 地址；本机 IPv4：[\(ipv4s)]")
++                if outputMode.motorcycleProfile?.transport == .easyConnBle {
++                    startEasyConnBlePrewarmIfNeeded()
++                }
+                 let waitingForVehicle = beginVehicleProjection()
+                 waitForLocalNetwork(waitingForVehicle: waitingForVehicle)
+                 return
+@@ -2397,6 +2402,9 @@
+                 autoRestarts = 0; lightLevel = 0; reportedScreen = nil; primaryViewer = nil
+                 browserBackgroundRecovery = .ready
+                 instrumentSourceRecovery = nil
++            }
++            if outputMode.motorcycleProfile?.transport == .easyConnBle {
++                config.easyConnBleRouteIP = easyConnBleRouteIP
+             }
+             configureDisplay(&config)
+             #if os(iOS) && !targetEnvironment(macCatalyst)
+@@ -2585,7 +2593,8 @@
+         networkStartupTask?.cancel()
+         networkStartupTask = Task { [weak self] in
+             var candidate: String?
+-            for _ in 0..<(waitingForVehicle ? 120 : 20) {
++            let easyConnBleWait = outputMode.motorcycleProfile?.transport == .easyConnBle
++            for _ in 0..<(waitingForVehicle || easyConnBleWait ? 120 : 20) {
+                 try? await Task.sleep(nanoseconds: 500_000_000)
+                 guard !Task.isCancelled, let self else { return }
+                 let address = self.localCarPlayAddress
+@@ -2687,6 +2696,7 @@
+         hondaMirrorButton.setTitle(CWL("恢复仪表投屏页"), for: .normal)
+         displayedVideo = false; didRequestImmediatePiP = false
+         receiver.onListening = nil; bluetooth.stop(); sameDevice.stop(); controlBrowser.stop(); receiver.stop()
++        easyConnBlePrewarm?.stop(); easyConnBlePrewarm = nil; easyConnBleRouteIP = nil
+         receiverBrowser.stop()
+         modeControl.isEnabled = true
+         UIApplication.shared.isIdleTimerDisabled = false; setEditing(true)
+@@ -3561,6 +3571,41 @@
+             presenter.present(alert, animated: true)
+         }
+     }
++    /// v5：iPhone 个人热点在没有任何客户端时不会创建 bridge100（172.20.10.1），App 拿不到
++    /// 本地 Wi‑Fi 地址就无法启动 CarPlay。这里在「等地址」期间先做 BLE 配网：0x52 把当前
++    /// Wi‑Fi 预设（= iPhone 热点）发给仪表；仪表加入后 bridge100 就有地址，waitForLocalNetwork
++    /// 的循环会再次触发启动，并用 0x53 拿到的仪表 IP 继续 PXC。
++    private func startEasyConnBlePrewarmIfNeeded() {
++        guard easyConnBlePrewarm == nil, easyConnBleRouteIP == nil else { return }
++        guard let profile = outputMode.motorcycleProfile, profile.transport == .easyConnBle else { return }
++        guard let device = UserDefaults.standard.string(forKey: motorcycleBluetoothKey).flatMap(UUID.init(uuidString:)) else {
++            log("亿连 BLE 预热：未选择仪表蓝牙")
++            return
++        }
++        let ssid = ssidField.text ?? ""
++        if ssid.isEmpty { log("亿连 BLE 预热：Wi‑Fi 预设名称为空，跳过"); return }
++        let phoneIDKey = "easyconnBlePhoneID"
++        let phoneID: String
++        if let stored = UserDefaults.standard.string(forKey: phoneIDKey) { phoneID = stored }
++        else { let fresh = UUID().uuidString; UserDefaults.standard.set(fresh, forKey: phoneIDKey); phoneID = fresh }
++        let link = EasyConnBleLink(deviceID: device, phoneID: phoneID,
++                                   apSSID: ssid, apPassword: passwordField.text ?? "")
++        easyConnBlePrewarm = link
++        link.onState = { [weak self] in self?.updateMotorcycleStatus($0) }
++        link.onLog = { [weak self] in self?.log($0) }
++        link.onRoute = { [weak self] ip in
++            self?.easyConnBleRouteIP = ip
++            self?.log("亿连 BLE 预热：仪表已回 0x53 ip=\(ip)；等待 Wi‑Fi 地址出现后继续启动")
++        }
++        link.onFailed = { [weak self] message in
++            self?.log("亿连 BLE 预热失败：\(message)")
++            self?.updateMotorcycleStatus(message)
++            self?.easyConnBlePrewarm = nil
++        }
++        log("亿连 BLE 预热：当前没有 Wi‑Fi 地址，先做 BLE 配网（ssid=\(ssid)）")
++        link.start()
++    }
++
+     private func scanEasyConnBle() {
+         guard !running, outputMode.motorcycleProfile?.transport == .easyConnBle else { return }
+         easyConnBleScanner?.stop(); motorcycleScanGeneration += 1
