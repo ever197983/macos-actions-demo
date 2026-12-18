@@ -1,0 +1,1053 @@
+diff --git a/App/MotorcycleProfile.swift b/App/MotorcycleProfile.swift
+--- a/App/MotorcycleProfile.swift
++++ b/App/MotorcycleProfile.swift
+@@ -14,10 +14,12 @@
+     case cfmoto450MT, cfmoto450NK, cfmoto675NK, cfmoto800NKAdvanced
+ 
+     case wuyangNWF150, storr500, vogeDS625X
+-
+-    enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya, kove24, kove450RRH264, kove800XEY }
++    case liebian150
++
++    enum Transport { case easyConn, easyConnBle, yunmo, thinkerRide, shouqu, erya, kove24, kove450RRH264, kove800XEY }
+     var transport: Transport {
+         switch self {
++        case .liebian150: return .easyConnBle
+         case .koveInstrument, .kove650, .kove450RR: return .erya
+         case .kove800XHard: return .kove800XEY
+         case .kove800XTravel24: return .kove24
+@@ -51,7 +53,8 @@
+             .cfmoto500SR: "春风 500SR", .vogeSR150C: "无极 SR150C",
+             .kove800XHard: "凯越 800X 硬汉", .kove800XEasyConn: "凯越 800X（23 款旅行版）", .kove800XTravel24: "凯越 800X（24 款旅行版）",
+             .kove450R: "凯越 450R（曼岛一代）", .kove450RR: "凯越 450RR（曼岛二代）",
+-            .kove450RRHighPerf: "凯越 450RR 高性能版", .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ", .ufr150vvl: "豪爵 UFR150 VVL"]
++            .kove450RRHighPerf: "凯越 450RR 高性能版", .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ", .ufr150vvl: "豪爵 UFR150 VVL",
++            .liebian150: "猎变 闪电狗150"]
+         return CWL(names[self]!)
+     }
+     var isExperimental: Bool {
+@@ -112,6 +115,7 @@
+         if self == .cfmoto800MTX { return 672 }
+         if self == .wuyangNWG150 || self == .nwt150Pro2025 { return 1024 }
+         if self == .ufr150vvl { return 800 }
++        if self == .liebian150 { return 1280 }
+         if self == .kove800XHard { return 592 }
+         if self == .shouqu5JPEG { return 800 }
+         if let shouquVideoSize { return shouquVideoSize.width }
+@@ -130,6 +134,7 @@
+         if self == .wuyangNWG150 { return 600 }
+         if self == .nwt150Pro2025 { return 608 }
+         if self == .ufr150vvl { return 384 }
++        if self == .liebian150 { return 720 }
+         if self == .kove800XHard { return 800 }
+         if self == .shouqu5JPEG { return 480 }
+         if let shouquVideoSize { return shouquVideoSize.height }
+@@ -167,12 +172,16 @@
+         case .erya: return CWL("Erya · JPEG · 目标 10 FPS · 尺寸由仪表协商")
+         case .shouqu: return CWL("480×208 · JPEG · 目标 5 FPS · 仪表逐帧拉取")
+         case .easyConn: return CWL("EasyConn / PXC · H.264 · 尺寸由仪表协商")
++        case .easyConnBle: return CWL("EasyConn BLE / PXC · H.264 · 1280×720 · 8 Mbps")
+         case .yunmo: return CWL("Yunmo · JPEG · 目标 10 FPS · 尺寸由仪表协商")
+         case .kove24: return "ThinkerRide · H.264 · 600×1024"
+         case .thinkerRide: return "ThinkerRide · H.264 · \(width)×\(height) · 30 FPS"
+         }
+     }
+     var instructions: String {
++        if self == .liebian150 {
++            return CWL("猎变 闪电狗150 7 寸（亿连 BLE）：先让 iPhone 连上一个双方都能接入的 Wi-Fi（例如安卓手机热点或路由器），并在「Wi-Fi 预设」填好该网络的名称和密码（本档会把它作为 0x52 发给仪表）。打开仪表「手机互联 / WIFI连接」页，在「输出设置 → 仪表蓝牙」点「扫描并选择仪表蓝牙」，选中 HJ1c53（或 EasyConn/CARBIT 名称的设备）后启动 CarPlay。App 会通过 BLE 完成 0x30/0x59 握手、0x50 建网；仪表收到凭据后加入同一 Wi-Fi 并在 0x53 返回 IPv4，随后走 EasyConn PXC（1280×720@30、8 Mbps）。iOS 不支持 Wi-Fi Direct 组主，所以需要借助这个已有 Wi-Fi。此档为实验档。")
++        }
+         if self == .wuyangNWF150 { return CWL("打开智能扶手版仪表互联页面，加入仪表 Wi-Fi，结束原厂 App 投屏，再启动 CarPlay。此档使用 600×726 竖屏画布。") }
+         if self == .storr500 { return CWL("加入仪表 Wi-Fi，打开仪表投屏页面后启动 CarPlay。480×638 面板按 480×624 竖屏输出。") }
+         if self == .vogeDS625X { return CWL("退出咕咕行投屏，打开仪表的手机互联页面，连接仪表 Wi-Fi 后启动 CarPlay。支持仪表对时，输出尺寸由仪表协商。") }
+@@ -238,6 +247,11 @@
+         return profile.pxcVariant == .easyConnLegacy ? nil : profile
+     }
+     var pxcProfile: CfmotoProfile {
++        if self == .liebian150 {
++            // 闪电狗150：easyConn(1280, 720, 30, 8_000_000, EASYCONN_BLE_TCP)，来自改版 Android APK。
++            return .init(width: width, height: height, fps: 30, bitrate: 8_000_000,
++                         label: title, discoversEasyConn: false, pxcVariant: .easyConnBle)
++        }
+         if motoplayInitialCanvas != nil {
+             return .init(width: width, height: height, fps: 30, bitrate: 6_000_000,
+                          label: title, discoversEasyConn: true, pxcVariant: .easyConnLegacy,
+diff --git a/App/NativeReceiver.swift b/App/NativeReceiver.swift
+--- a/App/NativeReceiver.swift
++++ b/App/NativeReceiver.swift
+@@ -84,6 +84,7 @@
+     private let kove800XEY = Kove800XEYOutput()
+     private let koveVideoSource = KoveVideoSourceLease()
+     private let motorcyclePXC = CfmotoOutput(name: "motorcycle-pxc")
++    private var easyConnBle: EasyConnBleLink?
+     private let cfmoto5 = CfmotoOutput(name: "cfmoto5")
+     private let cfmoto62 = CfmotoOutput(name: "cfmoto62")
+     var onCfmotoState: ((String) -> Void)?
+@@ -323,6 +324,49 @@
+                     self.motorcyclePXC.start(localAddress: configuration.address, targetAddress: address, phone: phone,
+                         profile: profile.pxcProfile, onState: state, onLog: log, requestKeyframe: keyframe,
+                         onGiveUp: onGiveUp, onReconnected: onReconnected, onNegotiatedCanvas: onNegotiatedCanvas)
++                } else if profile.transport == .easyConnBle {
++                    // 亿连 BLE：先做 GATT 配网，仪表加入当前 Wi-Fi 并回 0x53 IPv4 后再走 EasyConn PXC。
++                    let phone = configuration.tailingPhoneInfo ?? TailingPhoneInfo(package: Bundle.main.bundleIdentifier ?? "CarWithin",
++                        versionCode: Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0") ?? 0,
++                        model: "iPhone", systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
++                        width: configuration.width, height: configuration.height, rotation: 1)
++                    let run = self.generation
++                    guard let bluetooth = configuration.motorcycleBluetoothID else {
++                        state(CWL("请先在输出设置里扫描并选择仪表蓝牙。"))
++                        return
++                    }
++                    let blePhoneIDKey = "easyconnBlePhoneID"
++                    let blePhoneID: String
++                    if let stored = UserDefaults.standard.string(forKey: blePhoneIDKey) {
++                        blePhoneID = stored
++                    } else {
++                        let fresh = UUID().uuidString
++                        UserDefaults.standard.set(fresh, forKey: blePhoneIDKey)
++                        blePhoneID = fresh
++                    }
++                    let link = EasyConnBleLink(deviceID: bluetooth,
++                                               phoneID: blePhoneID,
++                                               apSSID: configuration.ssid,
++                                               apPassword: configuration.password)
++                    self.easyConnBle = link
++                    link.onState = { message in state(message) }
++                    link.onLog = { message in log(message) }
++                    link.onRoute = { [weak self] remoteIP in
++                        self?.queue.async { [weak self] in
++                            guard let self, self.generation == run else { return }
++                            self.log("亿连 BLE 已取得仪表地址 \(remoteIP)，开始 EasyConn PXC 会话")
++                            self.motorcyclePXC.start(localAddress: configuration.address, targetAddress: remoteIP,
++                                phone: phone, profile: profile.pxcProfile, onState: state, onLog: log,
++                                requestKeyframe: keyframe)
++                        }
++                    }
++                    link.onFailed = { [weak self] message in
++                        DispatchQueue.main.async { [weak self] in
++                            guard let self, self.generation == run else { return }
++                            state(message)
++                        }
++                    }
++                    link.start()
+                 } else if profile.transport == .kove450RRH264 {
+                     // Connect this push sender only when an authenticated video source exists.
+                     let token = self.koveVideoSource.currentRevision
+@@ -715,6 +759,7 @@
+         kove800XEY.stop()
+         koveVideoSource.invalidate()
+         motorcycle.stop()
++        easyConnBle?.stop(); easyConnBle = nil
+         motorcyclePXC.stop()
+         cfmoto5.stop()
+         cfmoto62.stop()
+@@ -845,7 +890,7 @@
+                     if let profile = configuration.motorcycleProfile {
+                         if profile.transport == .kove800XEY { self.kove800XEY.append(data, codec: codec, keyframe: keyframe) }
+                         else if profile.transport == .kove24 { self.kove24.append(data, codec: codec, keyframe: keyframe) }
+-                        else if profile.transport == .easyConn { self.motorcyclePXC.append(data, codec: codec, keyframe: keyframe) }
++                        else if profile.transport == .easyConn || profile.transport == .easyConnBle { self.motorcyclePXC.append(data, codec: codec, keyframe: keyframe) }
+                         else if profile.transport != .kove450RRH264 || self.koveVideoSource.accepts(media.videoSourceID) {
+                             self.motorcycle.append(data, codec: codec, keyframe: keyframe)
+                         }
+diff --git a/App/PxcConnection.swift b/App/PxcConnection.swift
+--- a/App/PxcConnection.swift
++++ b/App/PxcConnection.swift
+@@ -9,9 +9,12 @@
+ /// 4. 10921 上仪表下发采集配置与开流请求，10920 上仪表用 114 逐帧"拉"裸 H.264。
+ final class PxcConnection: @unchecked Sendable {
+     enum Variant: Equatable {
+-        case standard, standardHeartbeat, storr500, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS, ufr150vvl, easyConnLegacy, zontes150D, cfmoto800MTX, voge250RR, nwt150Pro2025
+-
+-        var packageName: String? { self == .ns125la || usesWakeProbe ? "com.sundirohonda.app" : nil }
++        case standard, standardHeartbeat, storr500, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS, ufr150vvl, easyConnLegacy, zontes150D, cfmoto800MTX, voge250RR, nwt150Pro2025, easyConnBle
++
++        var packageName: String? {
++            if self == .easyConnBle { return "net.easyconn.carman.easyride" }
++            return self == .ns125la || usesWakeProbe ? "com.sundirohonda.app" : nil
++        }
+         var reverseMediaPorts: (media: UInt16, video: UInt16) { self == .zontes150D ? (10711, 10710) : (10921, 10920) }
+         var skipsEasyConnDiscovery: Bool { self == .ns150la || self == .ns150gx25 || self == .zontes150D || self == .cfmoto800MTX || self == .storr500 }
+         var usesWakeProbe: Bool { self == .ns150la || self == .ns150gx25 }
+@@ -95,6 +98,7 @@
+     /// 10922 上收到 0x00020000 的那条连接（P2C 主动推送通道）。
+     private var p2cChannel: TailingSocket?
+     private var pendingSwitchFront = false
++    private var pendingSerialResult: Data?
+     private var configured = false
+     private var mediaStarted = false
+     private var pendingFrameRequests = 0
+@@ -212,8 +216,8 @@
+             throw TailingError.protocolFailure("仪表媒体尺寸超出安全范围：\(width)×\(height)")
+         }
+         let reportedFPS = body.count >= 8 ? body.uint32LE(4) : nil
+-        let minimumFPS: UInt32 = variant == .ns125la ? 10 : 1
+-        let fallbackFPS = variant == .ns125la ? 24 : (width == 800 && height == 386 ? 25 : 30)
++        let minimumFPS: UInt32 = (variant == .ns125la || variant == .easyConnBle) ? 10 : 1
++        let fallbackFPS = (variant == .ns125la || variant == .easyConnBle) ? 24 : (width == 800 && height == 386 ? 25 : 30)
+         let fps = reportedFPS.flatMap { (minimumFPS...60).contains($0) ? Int($0) : nil } ?? fallbackFPS
+         let encoder = body.count >= 12 ? body.uint32LE(8) : 2
+         let requestedExtension = body.count >= 30 ? body[body.startIndex + 29] : 0
+@@ -222,7 +226,7 @@
+         case .easyConnLegacy, .standard, .standardHeartbeat, .storr500, .nwt150Pro2025, .qj600RS, .ns150gx25, .ufr150vvl, .cfmoto800MTX, .voge250RR: extensionFlag = requestedExtension
+         case .yilianTravel, .zontes150D: extensionFlag = nil
+         case .ns150la: extensionFlag = nil
+-        case .ns125la: extensionFlag = requestedExtension == 0 ? nil : requestedExtension
++        case .ns125la, .easyConnBle: extensionFlag = requestedExtension == 0 ? nil : requestedExtension
+         }
+         let yilian = variant == .yilianTravel
+         let evenHeight = variant == .voge250RR ? height & ~1 : height + height % 2
+@@ -232,7 +236,7 @@
+         let replyEncoder: UInt32
+         switch variant {
+         case .easyConnLegacy, .standard, .standardHeartbeat, .storr500, .nwt150Pro2025, .qj600RS, .ns150gx25, .ufr150vvl, .cfmoto800MTX: replyEncoder = encoder == 0 ? 2 : encoder
+-        case .ns150la, .ns125la: replyEncoder = 3
++        case .ns150la, .ns125la, .easyConnBle: replyEncoder = 3
+         case .zontes150D: replyEncoder = 2
+         case .yilianTravel: replyEncoder = 0
+         case .voge250RR: replyEncoder = 2
+@@ -523,14 +527,26 @@
+                 break
+             }
+             if variant.sendsControlHeartbeat { startControlHeartbeat(socket, label: "CAR_DATA") }
+-            guard variant == .ns125la else { break }
++            guard variant == .ns125la || variant == .easyConnBle else { break }
+             // 收到 0x00020000 的这条 10922 连接就是 P2C 主动推送通道。
+             condition.lock()
+             p2cChannel = socket
+             let pending = pendingSwitchFront
+             pendingSwitchFront = false
++            let pendingSerial = pendingSerialResult
++            pendingSerialResult = nil
+             condition.unlock()
+             log("\(dashboard) P2C 通道就绪（0x00020000）")
++            if variant == .easyConnBle {
++                // Android easyConnBle: 0x20020 显示参数在 P2C 就绪后立刻发送。
++                try socket.write(TailingProtocol.control(0x20020, identifier: 8,
++                                                         payload: TailingProtocol.json(phone.display(mode: 2))))
++                log("\(dashboard) → 已发 0x20020 显示参数")
++            }
++            if let pendingSerial {
++                try socket.write(TailingProtocol.control(Command.serialResult, payload: pendingSerial))
++                log("\(dashboard) → P2C 已补发 0x201c0 SN 校验通过")
++            }
+             if pending { try sendSwitchFront(socket) }
+         case Command.clientInfo:
+             try clientInfo(socket, request)
+@@ -545,7 +561,7 @@
+         case Command.clientInfoAck where variant == .nwt150Pro2025:
+             try reply(socket, request, payload: Data())
+             log("\(dashboard) NWT 控制确认 0x00010041")
+-        case Command.clientInfoAck where variant == .ns125la:
++        case Command.clientInfoAck where variant == .ns125la || variant == .easyConnBle:
+             log("\(dashboard) 仪表下发 0x00010040：\(String(data: request.payload, encoding: .utf8) ?? "")")
+             try reply(socket, request, payload: Data())
+             log("\(dashboard) → 已回 0x00010041")
+@@ -568,7 +584,7 @@
+             ]))
+         case Command.syncTime where variant == .cfmoto800MTX:
+             try travelClockReply(socket, request)
+-        case Command.queryTime where variant == .ns125la || variant == .nwt150Pro2025
++        case Command.queryTime where variant == .ns125la || variant == .easyConnBle || variant == .nwt150Pro2025
+             || variant == .cfmoto800MTX || variant == .voge250RR:
+             log("\(dashboard) 仪表请求同步时间")
+             try reply(socket, request, payload: try Self.queryTimeReply())
+@@ -601,7 +617,7 @@
+         default:
+             log(String(format: "\(dashboard) 控制通道未命名命令 0x%08x（%d 字节）",
+                        request.command, request.payload.count))
+-            if (variant == .ns125la || variant == .ns150gx25 || variant == .qj600RS || variant == .yilianTravel || variant == .cfmoto800MTX), Self.needsGenericAck(request.command) {
++            if (variant == .ns125la || variant == .easyConnBle || variant == .ns150gx25 || variant == .qj600RS || variant == .yilianTravel || variant == .cfmoto800MTX), Self.needsGenericAck(request.command) {
+                 try reply(socket, request, payload: Data())
+                 log(String(format: "\(dashboard) → 已回 0x%08x", request.command &+ 1))
+             }
+@@ -666,14 +682,14 @@
+             "phoneOsVersion": phone.systemVersion,
+             "phoneOs": variant.packageName == nil ? "iOS" : "Android",
+             "package": packageOverride ?? variant.packageName ?? (variant == .cfmoto800MTX ? discoveryPackage : nil) ?? phone.package,
+-            "versionCode": variant == .ns125la ? 100 : phone.versionCode,
++            "versionCode": (variant == .ns125la || variant == .easyConnBle) ? 100 : phone.versionCode,
+             "token": 0,
+             "pubkey": try identity.publicKey().base64EncodedString(),
+             "encryptedHUID": signature.base64EncodedString(),
+             "bluetoothName": "CarWithin",
+             "supportH264IFrame": true,
+-            "supportFunction": variant == .cfmoto800MTX ? 128 : (variant == .ns125la ? supportFunction : 0),
+-            "appVersionFingerPrint": variant == .ns125la ? "1.0.0" : "carwithin"
++            "supportFunction": variant == .cfmoto800MTX ? 128 : ((variant == .ns125la || variant == .easyConnBle) ? supportFunction : 0),
++            "appVersionFingerPrint": (variant == .ns125la || variant == .easyConnBle) ? "1.0.0" : "carwithin"
+         ]
+         if variant == .cfmoto800MTX { replyObject["supportSyncCorrectTime"] = false }
+         if variant.packageName != nil { replyObject["supportFunctionEx"] = 0 }
+@@ -703,7 +719,22 @@
+         if variant != .voge250RR { log("\(dashboard) SN 校验：\(text)") }
+         if variant != .ns150la { try reply(socket, request, payload: Data()) }
+         let result: [String: Any] = ["isOk": true, "errCode": 0, "errMsg": "", "id": sn,
+-                                     "client_set": (variant == .ns150la || variant == .ns150gx25) ? "" : "easy_conn"]
++                                     "client_set": (variant == .ns150la || variant == .ns150gx25 || variant == .easyConnBle) ? "" : "easy_conn"]
++        if variant == .easyConnBle {
++            // Android easyConnBle：0x201c0 走 P2C（reverseControl）通道；P2C 未就绪则缓存补发。
++            let payload = try TailingProtocol.json(result)
++            condition.lock()
++            let target = p2cChannel
++            if target == nil { pendingSerialResult = payload }
++            condition.unlock()
++            if let target {
++                try target.write(TailingProtocol.control(Command.serialResult, payload: payload))
++                log("\(dashboard) → P2C 已发 0x201c0 SN 校验通过")
++            } else {
++                log("\(dashboard) → SN 校验通过，等待 P2C 通道补发 0x201c0")
++            }
++            return
++        }
+         let identifier = variant == .voge250RR ? request.identifier : 0
+         try socket.write(TailingProtocol.control(Command.serialResult, identifier: identifier, payload: try TailingProtocol.json(result)))
+         log("\(dashboard) → SN 校验通过")
+@@ -809,7 +840,7 @@
+             condition.unlock()
+             guard !changed else { throw TailingError.protocolFailure("仪表会话内媒体尺寸发生变化，请重新连接") }
+             try socket.write(TailingProtocol.auxiliary(Command.configCapture + 1, token: variant == .yilianTravel ? 0 : request.token, payload: capture.replyPayload))
+-            if variant == .ns125la {
++            if variant == .ns125la || variant == .easyConnBle {
+                 condition.lock()
+                 let target = p2cChannel
+                 if target == nil { pendingSwitchFront = true }
+@@ -948,7 +979,8 @@
+         } else if sentCount % 60 == 0 {
+             log("\(dashboard) 第 \(sentCount) 帧 \(accessUnit.count) 字节 已送")
+         }
+-        if sentCount == 1, variant == .ns125la {
++        if sentCount == 1, variant == .ns125la || variant == .easyConnBle {
++
+             condition.lock(); let target = p2cChannel; condition.unlock()
+             if let target { try sendSwitchFront(target) }
+         }
+diff --git a/App/ReceiverConfiguration.swift b/App/ReceiverConfiguration.swift
+--- a/App/ReceiverConfiguration.swift
++++ b/App/ReceiverConfiguration.swift
+@@ -212,7 +212,7 @@
+                       UInt32(bigEndian: target.s_addr) < 0xe0000000,
+                       !ip.hasSuffix(".0"), !ip.hasSuffix(".255") else { throw ConfigurationError(CWL("请输入有效的仪表 IPv4 地址。")) }
+             }
+-            if profile.transport == .thinkerRide && motorcycleBluetoothID == nil { throw ConfigurationError(CWL("请先扫描并选择仪表蓝牙。")) }
++            if (profile.transport == .thinkerRide || profile.transport == .easyConnBle) && motorcycleBluetoothID == nil { throw ConfigurationError(CWL("请先扫描并选择仪表蓝牙。")) }
+         }
+         if let eylinkAddress, !eylinkAddress.isEmpty {
+             var target = in_addr()
+diff --git a/App/ReceiverViewController.swift b/App/ReceiverViewController.swift
+--- a/App/ReceiverViewController.swift
++++ b/App/ReceiverViewController.swift
+@@ -218,6 +218,7 @@
+     private let eryaControlPortField = UITextField()
+     private var motorcycleLoadedAddressKey: String?
+     private var motorcycleScanner: ThinkerRideBLE?
++    private var easyConnBleScanner: EasyConnBleScanner?
+     private var motorcycleScanGeneration = 0
+     private var motorcycleBluetoothKey: String { "motorcycleBLE-" + (outputMode.motorcycleProfile?.rawValue ?? "") }
+     private var motorcycleAddressKey: String { "motorcycleIP-" + (outputMode.motorcycleProfile?.rawValue ?? "") }
+@@ -462,7 +463,7 @@
+             case .cfmoto450NK: return .cfmoto450NK
+             case .cfmoto675NK: return .cfmoto675NK
+             case .cfmoto800NKAdvanced: return .cfmoto800NKAdvanced
+-            case .cfmoto675SRR: return .cfmoto675SRR
++            case .cfmoto675SRR: return .liebian150
+             case .benelli552X2024: return .benelli552X2024
+             case .benelli552X2024Test2: return .benelli552X2024Test2
+             case .benelli552X2025: return .benelli552X2025
+@@ -3158,7 +3159,8 @@
+             (CWL("九号"), [.ninebot43, .ninebot, .ninebotSeven]),
+             (CWL("台铃"), [.tailing, .tailingSeven]),
+             (CWL("极核"), [.zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3]),
+-            (CWL("春风"), [.cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto450MT, .cfmoto450NK, .cfmoto675NK, .cfmoto800NKAdvanced, .cfmoto675SRR, .cfmoto500SR]),
++            (CWL("春风"), [.cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto450MT, .cfmoto450NK, .cfmoto675NK, .cfmoto800NKAdvanced, .cfmoto500SR]),
++            (CWL("猎变"), [.cfmoto675SRR]),
+             (CWL("首驱"), [.shouqu, .shouqu5, .shouqu5JPEG, .shouqu62]),
+             (CWL("本田"), [.ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .nwt150Pro2025, .wuyangNWF150]),
+             (CWL("高金"), [.storr500]),
+@@ -3416,7 +3418,8 @@
+     }
+     private var offersInstrumentQRImport: Bool {
+         !running && !waitingForNetwork &&
+-            (outputMode.cfmoto || outputMode.motorcycleProfile?.transport == .easyConn)
++            (outputMode.cfmoto || outputMode.motorcycleProfile?.transport == .easyConn
++                || outputMode.motorcycleProfile?.transport == .easyConnBle)
+     }
+ 
+     private func instrumentQRRows() -> [SettingsRow] {
+@@ -3553,6 +3556,36 @@
+             presenter.present(alert, animated: true)
+         }
+     }
++    private func scanEasyConnBle() {
++        guard !running, outputMode.motorcycleProfile?.transport == .easyConnBle else { return }
++        easyConnBleScanner?.stop(); motorcycleScanGeneration += 1
++        let token = motorcycleScanGeneration, key = motorcycleBluetoothKey
++        let scanner = EasyConnBleScanner(); easyConnBleScanner = scanner
++        var devices: [UUID: EasyConnBleScanner.Device] = [:]
++        updateMotorcycleStatus(CWL("正在扫描仪表蓝牙，请等待 6 秒…"))
++        scanner.start(found: { device in devices[device.id] = device }, failure: { [weak self] message in
++            guard let self, self.motorcycleScanGeneration == token else { return }
++            self.updateMotorcycleStatus(message)
++        })
++        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
++            guard let self, self.motorcycleScanGeneration == token, !self.running else { scanner.stop(); return }
++            scanner.stop(); self.easyConnBleScanner = nil
++            guard !devices.isEmpty else { self.updateMotorcycleStatus(CWL("未找到仪表蓝牙，请打开仪表互联页面后重试。")); return }
++            let alert = UIAlertController(title: CWL("选择自己的仪表"), message: CWL("启动 CarPlay 时将连接并配对此仪表。"), preferredStyle: .alert)
++            for item in devices.values.sorted(by: { $0.name == $1.name ? $0.id.uuidString < $1.id.uuidString : $0.name < $1.name }) {
++                alert.addAction(UIAlertAction(title: item.name + " · " + item.id.uuidString.suffix(6), style: .default) { [weak self] _ in
++                    guard let self, !self.running, self.motorcycleScanGeneration == token else { return }
++                    UserDefaults.standard.set(item.id.uuidString, forKey: key)
++                    UserDefaults.standard.set(item.name, forKey: key + "-name")
++                    self.updateMotorcycleStatus(CWL("已选择仪表：{1}", [item.name])); self.reloadVisibleSettings()
++                })
++            }
++            alert.addAction(UIAlertAction(title: CWL("取消"), style: .cancel))
++            var presenter: UIViewController = self
++            while let presented = presenter.presentedViewController { presenter = presented }
++            presenter.present(alert, animated: true)
++        }
++    }
+     private func loadZXMotoSettings() {
+         guard let address = outputMode.zxmotoPresetAddress else { return }
+         let defaults = UserDefaults.standard
+@@ -3572,6 +3605,7 @@
+         stopVogeTestPattern()
+         saveMotorcycleAddress()
+         motorcycleScanGeneration += 1; motorcycleScanner?.stop(); motorcycleScanner = nil
++        easyConnBleScanner?.stop(); easyConnBleScanner = nil
+         loadMotorcycleAddress()
+         if outputMode.isZXMoto {
+             loadZXMotoSettings()
+@@ -4896,11 +4930,11 @@
+                 rows.append(.field(CWL("控制 TCP 端口"), eryaControlPortField, placeholder: "11113"))
+             }
+             rows += instrumentQRRows()
+-            if profile.transport == .thinkerRide {
++            if profile.transport == .thinkerRide || profile.transport == .easyConnBle {
+                 let name = UserDefaults.standard.string(forKey: motorcycleBluetoothKey + "-name") ?? CWL("尚未选择")
+                 rows.append(.info(CWL("仪表蓝牙"), name))
+                 rows.append(.action(CWL("扫描并选择仪表蓝牙"), icon: ("antenna.radiowaves.left.and.right", .systemBlue)) { [unowned self] in
+-                    self.scanMotorcycleBluetooth()
++                    if profile.transport == .easyConnBle { self.scanEasyConnBle() } else { self.scanMotorcycleBluetooth() }
+                 })
+             }
+             return [SettingsSection(profile.title, footer: profile.instructions, rows)]
+diff --git a/App/CfmotoOutput.swift b/App/CfmotoOutput.swift
+--- a/App/CfmotoOutput.swift
++++ b/App/CfmotoOutput.swift
+@@ -170,7 +170,8 @@
+                 let retryDelays = isVoge250RR ? [3.0, 5.0, 10.0, 30.0] : [1.5, 3.0, 5.0]
+                 var disconnectedSince: TimeInterval?
+                 let identityProvider: () throws -> TailingIdentity =
+-                    profile.pxcVariant == .ns150la ? NS150LAIdentity.load : TailingIdentity.load
++                    profile.pxcVariant == .ns150la ? NS150LAIdentity.load
++                    : (profile.pxcVariant == .easyConnBle ? TailingIdentity.loadEasyConnBle : TailingIdentity.load)
+                 if profile.pxcVariant == .easyConnLegacy, !waitForFirstVideoFrame() {
+                     queue.async { [self] in close() }
+                     return
+diff --git a/App/TailingIdentity.swift b/App/TailingIdentity.swift
+--- a/App/TailingIdentity.swift
++++ b/App/TailingIdentity.swift
+@@ -44,6 +44,50 @@
+         if saved == errSecDuplicateItem { return try load() }
+         guard saved == errSecSuccess else { throw TailingError.system(CWL("保存本机身份"), saved) }
+         return identity
++    }
++
++    /// easyConnBle（猎变 闪电狗150）沿用 Android `tailing_identity`：RSA-1024，其余 EasyConn 用 2048。
++    /// 独立 keychain 条目，避免与 2048 位身份混用。
++    static func loadEasyConnBle() throws -> TailingIdentity {
++        let service = (Bundle.main.bundleIdentifier ?? "com.hanlinzhou.SameDeviceCarPlayPoC") + ".tailing.identity.easyconnble.v1"
++        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
++                                    kSecAttrService as String: service,
++                                    kSecAttrAccount as String: "identity"]
++        var lookup = query
++        lookup[kSecReturnData as String] = true
++        lookup[kSecMatchLimit as String] = kSecMatchLimitOne
++        var stored: CFTypeRef?
++        let status = SecItemCopyMatching(lookup as CFDictionary, &stored)
++        if status == errSecSuccess {
++            guard let data = stored as? Data,
++                  let object = try JSONSerialization.jsonObject(with: data) as? [String: String],
++                  let id = object["phoneID"], UUID(uuidString: id) != nil,
++                  let encoded = object["key"], let bytes = Data(base64Encoded: encoded) else {
++                throw TailingError.protocolFailure(CWL("本机身份存储损坏"))
++            }
++            var error: Unmanaged<CFError>?
++            guard let key = SecKeyCreateWithData(bytes as CFData,
++                [kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeyClass: kSecAttrKeyClassPrivate] as CFDictionary, &error) else {
++                throw error!.takeRetainedValue()
++            }
++            return TailingIdentity(key: key, phoneID: id)
++        }
++        guard status == errSecItemNotFound else { throw TailingError.system(CWL("读取本机身份"), status) }
++        var error: Unmanaged<CFError>?
++        guard let key = SecKeyCreateRandomKey([
++            kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits: 1024
++        ] as CFDictionary, &error) else { throw error!.takeRetainedValue() }
++        let phoneID = UUID().uuidString
++        guard let bytes = SecKeyCopyExternalRepresentation(key, &error) else { throw error!.takeRetainedValue() }
++        var item = query
++        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
++        item[kSecValueData as String] = try TailingProtocol.json([
++            "phoneID": phoneID, "key": (bytes as Data).base64EncodedString()
++        ])
++        let saved = SecItemAdd(item as CFDictionary, nil)
++        if saved == errSecDuplicateItem { return try loadEasyConnBle() }
++        guard saved == errSecSuccess else { throw TailingError.system(CWL("保存本机身份"), saved) }
++        return TailingIdentity(key: key, phoneID: phoneID)
+     }
+ 
+     static func generate() throws -> TailingIdentity {
+diff --git a/App/EasyConnBleLink.swift b/App/EasyConnBleLink.swift
+new file mode 100644
+--- /dev/null
++++ b/App/EasyConnBleLink.swift
+@@ -0,0 +1,399 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// Ported from the CarWithin Android app (EasyConnBleLink.kt, AGPL-3.0).
++// CarbitLink / EasyConn BLE provisioning for motorcycle dashboards (e.g. KOVE 450RR Man Island I
++// and LETBE 闪电狗150). iOS cannot create a Wi-Fi Direct group, so instead of hosting a P2P group
++// the link hands the dashboard (0x52) the SSID/password of the Wi-Fi network the iPhone is
++// already joined to (e.g. an Android hotspot / router). The dashboard joins that network and
++// returns its IPv4 in 0x53; the regular EasyConn PXC session then continues from that address.
++import CoreBluetooth
++import Foundation
++
++final class EasyConnBleScanner: NSObject, CBCentralManagerDelegate {
++    struct Device {
++        let id: UUID
++        let name: String
++    }
++
++    private let queue = DispatchQueue(label: "CarWithin.easyconnble.scan")
++    private var central: CBCentralManager!
++    private var onFound: ((Device) -> Void)?
++    private var onFailure: ((String) -> Void)?
++    private var scanning = false
++    private var seen = Set<UUID>()
++
++    override init() {
++        super.init()
++        central = CBCentralManager(delegate: self, queue: queue)
++    }
++
++    func start(found: @escaping (Device) -> Void, failure: @escaping (String) -> Void) {
++        queue.async {
++            self.onFound = found
++            self.onFailure = failure
++            self.seen.removeAll()
++            self.scanning = true
++            self.beginScan()
++        }
++    }
++
++    private func beginScan() {
++        guard scanning else { return }
++        switch central.state {
++        case .poweredOn:
++            central.scanForPeripherals(withServices: nil,
++                                       options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
++        case .unauthorized:
++            fail(CWL("蓝牙权限被拒绝，请在系统设置中允许 CarWithin 使用蓝牙。"))
++        case .poweredOff:
++            fail(CWL("请开启蓝牙后重新扫描仪表。"))
++        case .unsupported:
++            fail(CWL("此设备不支持蓝牙。"))
++        default:
++            break
++        }
++    }
++
++    func stop() {
++        queue.async {
++            self.scanning = false
++            self.central.stopScan()
++            self.onFound = nil
++        }
++    }
++
++    func centralManagerDidUpdateState(_ central: CBCentralManager) {
++        if scanning { beginScan() }
++    }
++
++    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
++                        advertisementData: [String: Any], rssi RSSI: NSNumber) {
++        let name = (peripheral.name
++                    ?? advertisementData[CBAdvertisementDataLocalNameKey] as? String
++                    ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
++        let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
++        let hasEasyConn = services.contains(CBUUID(string: EasyConnBleProtocol.serviceUUIDString))
++        let upper = name.uppercased()
++        let matchesName = upper.hasPrefix("KY") || upper.contains("CARBIT") || upper.contains("EASYCONN")
++        // 闪电狗150 advertises as "HJ1c53": accept every named peripheral so the user can pick it.
++        guard hasEasyConn || matchesName || !name.isEmpty else { return }
++        guard seen.insert(peripheral.identifier).inserted else { return }
++        let device = Device(id: peripheral.identifier,
++                            name: name.isEmpty ? "EasyConn (\(peripheral.identifier.uuidString.suffix(5)))" : name)
++        DispatchQueue.main.async { self.onFound?(device) }
++    }
++
++    private func fail(_ message: String) {
++        let callback = onFailure
++        DispatchQueue.main.async { callback?(message) }
++    }
++}
++
++final class EasyConnBleLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
++    private let queue = DispatchQueue(label: "CarWithin.easyconnble")
++    private var central: CBCentralManager!
++    private let deviceID: UUID
++    private let phoneID: String
++    private let apSSID: String
++    private let apPassword: String
++
++    private var peripheral: CBPeripheral?
++    private var characteristic: CBCharacteristic?
++    private var assembler = EasyConnBleProtocol.FrameAssembler()
++    private var writeQueue: [Data] = []
++    private var writeInFlight = false
++    private var closed = false
++    private var started = false
++    private var buildNetRetries = 0
++    private var buildNetRetryPending = false
++    private var apInfoSent = false
++    private var routeDelivered = false
++    private var generation = 0
++
++    var onState: ((String) -> Void)?
++    var onLog: ((String) -> Void)?
++    var onRoute: ((String) -> Void)?
++    var onFailed: ((String) -> Void)?
++
++    init(deviceID: UUID, phoneID: String, apSSID: String, apPassword: String) {
++        self.deviceID = deviceID
++        self.phoneID = phoneID
++        self.apSSID = apSSID
++        self.apPassword = apPassword
++        super.init()
++        central = CBCentralManager(delegate: self, queue: queue)
++    }
++
++    func start() {
++        queue.async {
++            self.generation += 1
++            let token = self.generation
++            self.closed = false
++            self.started = true
++            self.routeDelivered = false
++            self.apInfoSent = false
++            self.buildNetRetries = 0
++            self.buildNetRetryPending = false
++            self.writeQueue.removeAll()
++            self.writeInFlight = false
++            self.assembler.reset()
++            self.peripheral = nil
++            self.characteristic = nil
++            self.log("亿连 BLE：开始连接仪表蓝牙 \(self.deviceID.uuidString)")
++            self.state("正在连接仪表蓝牙…")
++            self.queue.asyncAfter(deadline: .now() + 40) { [weak self] in
++                guard let self, !self.closed, self.generation == token, !self.routeDelivered else { return }
++                self.fail("亿连 BLE 配网超时，请确认仪表停留在「手机互联 / WIFI连接」页面后重试")
++            }
++            self.begin()
++        }
++    }
++
++    private func begin() {
++        guard started, !closed else { return }
++        switch central.state {
++        case .poweredOn:
++            if peripheral == nil, let p = central.retrievePeripherals(withIdentifiers: [deviceID]).first {
++                connect(p)
++            } else if peripheral == nil {
++                central.scanForPeripherals(withServices: nil, options: nil)
++            }
++        case .unauthorized:
++            fail("蓝牙权限被拒绝，请在系统设置中允许 CarWithin 使用蓝牙。")
++        case .poweredOff:
++            fail("请开启蓝牙后重试。")
++        case .unsupported:
++            fail("此设备不支持蓝牙。")
++        default:
++            break
++        }
++    }
++
++    func centralManagerDidUpdateState(_ central: CBCentralManager) { begin() }
++
++    func centralManager(_ central: CBCentralManager, didDiscover p: CBPeripheral,
++                        advertisementData: [String: Any], rssi RSSI: NSNumber) {
++        guard p.identifier == deviceID, peripheral == nil, !closed else { return }
++        connect(p)
++    }
++
++    private func connect(_ p: CBPeripheral) {
++        guard peripheral == nil, !closed else { return }
++        central.stopScan()
++        peripheral = p
++        p.delegate = self
++        central.connect(p, options: nil)
++    }
++
++    func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
++        log("亿连 BLE：GATT 已连接，发现服务")
++        state("蓝牙已连接，正在发现服务…")
++        p.discoverServices([CBUUID(string: EasyConnBleProtocol.serviceUUIDString)])
++    }
++
++    func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
++        fail("仪表蓝牙连接失败。" + (error.map { " \($0.localizedDescription)" } ?? ""))
++    }
++
++    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
++        if closed { return }
++        if routeDelivered {
++            log("亿连 BLE：蓝牙通道已断开，保持当前 Wi-Fi 投屏")
++        } else {
++            fail("仪表蓝牙已断开。")
++        }
++    }
++
++    func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
++        if let error { fail("发现仪表蓝牙服务失败：\(error.localizedDescription)"); return }
++        guard let service = p.services?.first(where: {
++            $0.uuid == CBUUID(string: EasyConnBleProtocol.serviceUUIDString)
++        }) else {
++            fail("未找到亿连配网蓝牙服务 (00006967)。")
++            return
++        }
++        p.discoverCharacteristics([CBUUID(string: EasyConnBleProtocol.characteristicUUIDString)], for: service)
++    }
++
++    func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
++        if let error { fail("发现仪表蓝牙特征失败：\(error.localizedDescription)"); return }
++        guard let c = service.characteristics?.first(where: {
++            $0.uuid == CBUUID(string: EasyConnBleProtocol.characteristicUUIDString)
++        }) else {
++            fail("未找到亿连配网特征值 (0000b362)。")
++            return
++        }
++        characteristic = c
++        if c.properties.contains(.notify) || c.properties.contains(.indicate) {
++            p.setNotifyValue(true, for: c)
++        } else {
++            fail("亿连配网特征值不支持通知。")
++        }
++    }
++
++    func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
++        if let error { fail("启用仪表蓝牙通知失败：\(error.localizedDescription)"); return }
++        guard characteristic.isNotifying else {
++            fail("启用仪表蓝牙通知失败。")
++            return
++        }
++        state("正在与仪表蓝牙握手…")
++        log("亿连 BLE：通知已启用，发送握手 (0x30)")
++        queue.asyncAfter(deadline: .now() + 0.15) { [weak self] in
++            guard let self, !self.closed else { return }
++            self.enqueue(EasyConnBleProtocol.handshakeFrame(phoneID: self.phoneID))
++        }
++    }
++
++    func peripheral(_ p: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
++        guard error == nil,
++              characteristic.uuid == CBUUID(string: EasyConnBleProtocol.characteristicUUIDString),
++              let data = characteristic.value else { return }
++        for frame in assembler.append(data) { handle(frame) }
++    }
++
++    func peripheral(_ p: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
++        if let error { fail("仪表蓝牙写入失败：\(error.localizedDescription)"); return }
++        writeInFlight = false
++        queue.asyncAfter(deadline: .now() + 0.015) { [weak self] in self?.pumpWrites() }
++    }
++
++    func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) { pumpWrites() }
++
++    private func handle(_ frame: EasyConnBleProtocol.Frame) {
++        switch frame.cmd {
++        case EasyConnBleProtocol.cmdHandshakeResp:
++            log("亿连 BLE：收到握手响应 (0x59, \(frame.payload.count) 字节)，请求建网 (0x50)")
++            state("蓝牙握手成功，正在请求建网…")
++            buildNetRetries = 0
++            buildNetRetryPending = false
++            enqueue(EasyConnBleProtocol.buildNetRequestFrame())
++        case EasyConnBleProtocol.cmdBuildNet:
++            let value = EasyConnBleProtocol.parseBuildNetStatus(frame.payload)
++            log("亿连 BLE：建网响应 (0x50) status=\(value.map { String($0) } ?? "nil")")
++            guard let status = value else { return }
++            if status == EasyConnBleProtocol.buildStatusNotReady {
++                if buildNetRetryPending { return }
++                if buildNetRetries < 30 {
++                    buildNetRetries += 1
++                    buildNetRetryPending = true
++                    queue.asyncAfter(deadline: .now() + 0.35) { [weak self] in
++                        guard let self, !self.closed else { return }
++                        self.buildNetRetryPending = false
++                        self.enqueue(EasyConnBleProtocol.buildNetRequestFrame())
++                    }
++                } else {
++                    fail("仪表未就绪建网（status=-1），请重新进入仪表 WIFI 连接页")
++                }
++            } else if status == EasyConnBleProtocol.buildStatusPhoneP2PGo || status == 0 {
++                sendAPInfo()
++            } else {
++                fail("仪表返回未知建网状态（status=\(status)）")
++            }
++        case EasyConnBleProtocol.cmdCarNetInfo:
++            let ip = EasyConnBleProtocol.parseCarIpv4(frame.payload)
++            log("亿连 BLE：收到仪表网络信息 (0x53) ip=\(ip ?? "无法解析")")
++            if let ip {
++                deliverRoute(ip)
++            } else {
++                log("亿连 BLE：未能解析仪表 IPv4：\(String(data: frame.payload, encoding: .utf8) ?? "")")
++            }
++        default:
++            log(String(format: "亿连 BLE：收到帧 cmd=0x%02x len=%d", Int(frame.cmd), frame.payload.count))
++        }
++    }
++
++    private func sendAPInfo() {
++        guard !apInfoSent else { return }
++        apInfoSent = true
++        log("亿连 BLE：建网就绪，向仪表下发当前 Wi-Fi 凭据 (ssid=\(apSSID))")
++        state("正在把当前 Wi-Fi 信息发给仪表，等待它连入…")
++        enqueue(EasyConnBleProtocol.apInfoFrame(ssid: apSSID, password: apPassword))
++    }
++
++    private func deliverRoute(_ ip: String) {
++        if routeDelivered {
++            log("亿连 BLE：重复的仪表网络信息 ip=\(ip)（已忽略）")
++            return
++        }
++        routeDelivered = true
++        log("亿连 BLE 链路就绪：仪表 IP \(ip)")
++        let callback = onRoute
++        DispatchQueue.main.async { callback?(ip) }
++    }
++
++    private func enqueue(_ frame: Data) {
++        if closed { return }
++        for chunk in EasyConnBleProtocol.chunks(frame, maxChunkSize: 20) {
++            writeQueue.append(chunk)
++        }
++        pumpWrites()
++    }
++
++    private func pumpWrites() {
++        guard !closed, !writeInFlight,
++              let p = peripheral, let c = characteristic, !writeQueue.isEmpty else { return }
++        let chunk = writeQueue.removeFirst()
++        if c.properties.contains(.writeWithoutResponse) {
++            if !p.canSendWriteWithoutResponse {
++                writeQueue.insert(chunk, at: 0)
++                return
++            }
++            p.writeValue(chunk, for: c, type: .withoutResponse)
++            queue.asyncAfter(deadline: .now() + 0.015) { [weak self] in self?.pumpWrites() }
++        } else {
++            writeInFlight = true
++            p.writeValue(chunk, for: c, type: .withResponse)
++            queue.asyncAfter(deadline: .now() + 5) { [weak self] in
++                guard let self, self.writeInFlight, !self.closed else { return }
++                self.fail("亿连仪表蓝牙写入超时。")
++            }
++        }
++    }
++
++    private func state(_ message: String) {
++        let callback = onState
++        DispatchQueue.main.async { callback?(message) }
++    }
++
++    private func log(_ message: String) {
++        let callback = onLog
++        DispatchQueue.main.async { callback?(message) }
++    }
++
++    private func fail(_ message: String) {
++        if closed { return }
++        log("亿连 BLE 结束：\(message)")
++        let callback = onFailed
++        cleanup()
++        DispatchQueue.main.async { callback?(message) }
++    }
++
++    private func cleanup() {
++        closed = true
++        central.stopScan()
++        if let p = peripheral {
++            p.delegate = nil
++            central.cancelPeripheralConnection(p)
++        }
++        peripheral = nil
++        characteristic = nil
++        writeQueue.removeAll()
++        writeInFlight = false
++        assembler.reset()
++        buildNetRetries = 0
++        buildNetRetryPending = false
++        apInfoSent = false
++    }
++
++    func stop() {
++        queue.async {
++            self.generation += 1
++            self.started = false
++            self.cleanup()
++            self.onState = nil
++            self.onLog = nil
++            self.onRoute = nil
++            self.onFailed = nil
++        }
++    }
++}
+diff --git a/App/EasyConnBleProtocol.swift b/App/EasyConnBleProtocol.swift
+new file mode 100644
+--- /dev/null
++++ b/App/EasyConnBleProtocol.swift
+@@ -0,0 +1,143 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// Ported from the CarWithin Android app (EasyConnBleProtocol.kt, AGPL-3.0).
++// CarbitLink / EasyConn BLE BTP framing: 0x24 <cmd> <len> <payload...> <xor> 0x0A.
++import Foundation
++
++enum EasyConnBleProtocol {
++    static let serviceUUIDString = "00006967-0000-1000-8000-00805f9b34fb"
++    static let characteristicUUIDString = "0000b362-d6d8-c7ec-bdf0-eab1bfc6bcbc"
++
++    static let head: UInt8 = 0x24
++    static let tail: UInt8 = 0x0a
++
++    static let cmdHandshakeReq: UInt8 = 0x30
++    static let cmdBuildNet: UInt8 = 0x50
++    static let cmdSendAPInfo: UInt8 = 0x52
++    static let cmdCarNetInfo: UInt8 = 0x53
++    static let cmdHandshakeResp: UInt8 = 0x59
++
++    static let buildStatusNotReady = -1
++    static let buildStatusPhoneP2PGo = 2
++
++    struct Frame {
++        let cmd: UInt8
++        let payload: Data
++    }
++
++    static func encode(cmd: UInt8, payload: Data = Data()) -> Data {
++        let total = payload.count + 5
++        precondition(total >= 5 && total <= 256, "EasyConn BLE frame size out of range")
++        var out = Data(repeating: 0, count: total)
++        out[0] = head
++        out[1] = cmd
++        out[2] = UInt8((total - 1) & 0xff)
++        out.replaceSubrange(3..<(3 + payload.count), with: payload)
++        var xor: UInt8 = 0
++        for i in 0..<(total - 2) { xor ^= out[i] }
++        out[total - 2] = xor
++        out[total - 1] = tail
++        return out
++    }
++
++    private static func jsonData(_ object: [String: Any]) -> Data {
++        (try? JSONSerialization.data(withJSONObject: object, options: [])) ?? Data("{}".utf8)
++    }
++
++    static func handshakeFrame(phoneID: String) -> Data {
++        encode(cmd: cmdHandshakeReq,
++               payload: jsonData(["phoneType": 0, "phoneID": phoneID]))
++    }
++
++    static func buildNetRequestFrame() -> Data {
++        encode(cmd: cmdBuildNet)
++    }
++
++    static func apInfoFrame(ssid: String, password: String, mac: String = "") -> Data {
++        encode(cmd: cmdSendAPInfo,
++               payload: jsonData(["auth": "WPA2", "mac": mac, "pwd": password, "ssid": ssid]))
++    }
++
++    static func chunks(_ bytes: Data, maxChunkSize: Int = 20) -> [Data] {
++        precondition(maxChunkSize > 0)
++        guard !bytes.isEmpty else { return [] }
++        var result: [Data] = []
++        var offset = 0
++        while offset < bytes.count {
++            let end = min(offset + maxChunkSize, bytes.count)
++            result.append(bytes.subdata(in: offset..<end))
++            offset = end
++        }
++        return result
++    }
++
++    static func parseBuildNetStatus(_ payload: Data) -> Int? {
++        guard let object = try? JSONSerialization.jsonObject(with: payload) as? [String: Any] else {
++            return nil
++        }
++        if let number = object["status"] as? NSNumber { return number.intValue }
++        if let value = object["status"] as? Int { return value }
++        return nil
++    }
++
++    private static func isIPv4(_ value: String) -> Bool {
++        let parts = value.split(separator: ".", omittingEmptySubsequences: false)
++        guard parts.count == 4 else { return false }
++        return parts.allSatisfy { part in
++            guard let n = Int(part) else { return false }
++            return n >= 0 && n <= 255
++        }
++    }
++
++    static func parseCarIpv4(_ payload: Data) -> String? {
++        guard let object = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
++              let list = object["data"] as? [[String: Any]] else { return nil }
++        var fallback: String?
++        for item in list {
++            let ip = (item["ip"] as? String ?? "").trimmingCharacters(in: .whitespaces)
++            guard isIPv4(ip) else { continue }
++            if (item["name"] as? String)?.lowercased() == "wlan0" { return ip }
++            if fallback == nil { fallback = ip }
++        }
++        return fallback
++    }
++
++    final class FrameAssembler {
++        private var buffer: [UInt8] = []
++
++        func append(_ chunk: Data) -> [Frame] {
++            guard !chunk.isEmpty else { return [] }
++            buffer.append(contentsOf: chunk)
++            var frames: [Frame] = []
++            var pos = 0
++            while pos < buffer.count {
++                if buffer[pos] != EasyConnBleProtocol.head {
++                    pos += 1
++                    continue
++                }
++                if buffer.count - pos < 3 { break }
++                let total = Int(buffer[pos + 2]) + 1
++                if total < 5 {
++                    pos += 1
++                    continue
++                }
++                if buffer.count - pos < total { break }
++                let tailOK = buffer[pos + total - 1] == EasyConnBleProtocol.tail
++                var xor: UInt8 = 0
++                for i in 0..<(total - 2) { xor ^= buffer[pos + i] }
++                let checksumOK = xor == buffer[pos + total - 2]
++                if tailOK && checksumOK {
++                    let cmd = buffer[pos + 1]
++                    let payload = Data(buffer[(pos + 3)..<(pos + total - 2)])
++                    frames.append(Frame(cmd: cmd, payload: payload))
++                    pos += total
++                } else {
++                    pos += 1
++                }
++            }
++            if pos > 0 { buffer.removeFirst(pos) }
++            return frames
++        }
++
++        func reset() { buffer.removeAll() }
++    }
++}
