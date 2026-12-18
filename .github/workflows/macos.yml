@@ -1,0 +1,26 @@
+name: macOS CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-smoke-test:
+    name: macOS runner smoke test
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Run macOS smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ./hello-macos.sh
